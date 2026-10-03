@@ -1,12 +1,8 @@
 # TypeScript Coding Standards
 
-These standards govern TypeScript code. Every contributor — human or agent — must adhere to them. No exceptions without justification.
+These standards govern TypeScript code. Every contributor — human or agent — must adhere to them. No exceptions without justification. They are applied with judgment and after learning the codebase's own patterns ([`../README.md`](../README.md): judgment first, the two-step rule).
 
 A formatter and linter (Biome, Prettier + ESLint, dprint, etc.) automate what they can: formatting, import ordering, file naming, complexity limits, block statements. Run the project's lint command after every change. These standards cover everything tooling cannot enforce — structure, naming intent, function design, type discipline, and the philosophical foundations behind every decision.
-
-> **Apply with judgment, never mechanically.** No rule justifies code that reads badly. When a rule and clarity collide, the application is wrong, not the rule. Find what an experienced engineer would naturally write that still honors the intent.
-
-> **Respect existing patterns first.** Before applying these standards to an existing codebase, read enough of it to learn the patterns already in place. Propagate the *good* patterns that exist — the deliberate ones that aid readability, maintainability, and evolution. Replace the accidental or harmful ones with what's here. Never propagate garbage just because it exists; never overwrite deliberate choices just because the standard says otherwise. Judgment first.
 
 ---
 

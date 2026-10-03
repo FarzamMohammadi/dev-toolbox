@@ -1,10 +1,8 @@
 # Refactor Guide
 
-How to run a refactoring session collaboratively. Language-agnostic. Read this **first**, every session, before any language-specific standards.
+How to run a refactoring session collaboratively; language-agnostic, and read first ([`README.md`](README.md) gives the order). The standards files say *what good code looks like*; this one says *how to get there together*: the mode of working, when to push back, what earns its place, what to cut.
 
-The standards files tell you *what good code looks like.* This file tells you *how to get there together* — the mode of working, when to push back, what earns its place, what to cut. Without this, the standards become a checklist you mechanically apply. With this, they become tools you use with judgment.
-
-Examples in this guide are drawn from real sessions and lean Python (because that's where the patterns were observed), but the *principles* apply to any language. When you see Python syntax, translate to your language's equivalent: decorators → attributes/mixins/higher-order functions, `__all__` → `export` blocks / public modifiers, `with` → `try/finally` or RAII, and so on.
+Examples are drawn from real sessions and lean Python; translate the syntax: decorators → attributes, mixins or higher-order functions, `__all__` → `export` blocks or public modifiers, `with` → `try/finally` or RAII.
 
 ---
 
@@ -98,22 +96,7 @@ Then let the user pick. This isn't ceremony — it's how you stay aligned withou
 
 ## What earns its place in code
 
-The bar for every line, comment, and abstraction is the same: **does this earn its keep, or is it noise?** It is `philosophy.md`'s *The Best Code Is No Code* at the scale of a line; ask it of the feature, the plan and the design the lines belong to as well.
-
-### Comments
-
-Earn their keep when they encode:
-- A **load-bearing WHY** that the code can't say (constraint, invariant, edge case).
-- A non-obvious effect that would surprise a future reader.
-- A pointer to where the deeper context lives.
-
-Don't earn their keep when they:
-- Restate what the code already says.
-- Explain a choice that's only meaningful to "us right now in this conversation."
-- Speculate about future requirements ("kept this way so we can add siblings later").
-- Reference the PR or task that introduced the code ("added for the X flow").
-
-**Move WHY to where it's executed, not where it's referenced.** If a producer has surprising behavior, document it on the producer, not on every call site.
+The bar for every line, comment, and abstraction is the same: **does this earn its keep, or is it noise?** It is `philosophy.md`'s *The Best Code Is No Code* at the scale of a line; ask it of the feature, the plan and the design the lines belong to as well. For comments, `philosophy.md` → Comments says what earns its keep.
 
 ### Abstractions
 
@@ -165,9 +148,21 @@ The test for all three: can a reader see the function's *point* — and the one 
 
 If a comment says *"every function below does X,"* there's almost always a way to make X true *by construction* — a decorator, a base class, a type. The contract becomes the code; the comment becomes redundant; future-you can't forget it because the convention enforces itself.
 
-**Example:** a comment said *"every function below handles its own try/except and records a failure metric."* The fix: a decorator that *does* the try/except, applied to every relevant function. The decorator name **is** the contract statement. A function missing the decorator visibly doesn't obey the contract.
+```python
+# Bad — the comment is a promise nothing enforces
+# All handlers catch their own exceptions and record a metric on failure.
+def handle_signup(event): ...
+def handle_login(event): ...
 
-The same principle applies in any language:
+# Good — the decorator is the contract; a handler missing it is visibly wrong
+@safe_handler(metric="signup_failed")
+def handle_signup(event): ...
+
+@safe_handler(metric="login_failed")
+def handle_login(event): ...
+```
+
+The same shape: the type system over assertion comments, exhaustiveness checking over "remember to update all cases" comments, a dataclass over "this dict always has these keys." In any language:
 - Python: a decorator.
 - TypeScript/JavaScript: a higher-order function or class decorator.
 - C#/Java: an attribute/annotation + an aspect/interceptor, or a base class.
@@ -188,7 +183,7 @@ If a piece of data is *also declared* somewhere else, derive it from there. Don'
 
 **Example shape:** an orchestrator declares "region X is primary" by instantiating a fallback chain `FailoverClient(primary_region_client, backup_region_client)`. Some downstream observability layer *also* declares `PRIMARY_REGION = "us-east-1"` so it can attribute metrics. Two declarations, one truth, drift risk. Fix: derive the primary from the actual chain (`failover_client.primaries[0].region`) at the call site and pass it in. Now there's exactly one place that knows.
 
-### Co-locate registries with where they're used
+### Co-locate registries with their producers
 
 If a `REGION_QUOTAS` dict exists, it should sit next to `build_us_region_config()` / `build_eu_region_config()` in the regions module — not in the rate-limiting module that *consumes* it. Why: when someone adds a new region in the regions module, the quotas registry is staring at them in the same file. Drift becomes near-impossible.
 
@@ -202,9 +197,28 @@ A reader who opens the file should land on the actual API immediately. Decorator
 
 ### Visible staleness beats silent staleness
 
-When a registry is missing an entry, the wrong move is to silently default to a plausible value. The right move is to **flip a diagnostic flag and emit a sentinel** so dashboards surface the gap.
+When data is missing — an unrecognized currency, an absent feature-flag entry, a config that disappeared — the wrong fix is to *silently* default to a plausible value. The dashboard will show wrong-but-believable numbers forever and nobody will notice the gap.
 
-**Example shape:** when a currency isn't in the exchange-rate registry, emit `converted_total = 0` *and* flip `conversion_status = "unknown"`. The missing-data state is visible. An operator notices. The registry gets updated. Compare to "default to 1.0": the dashboard shows wrong-but-plausible totals forever and nobody notices.
+The right fix: **make the staleness visible.** Emit a sentinel (e.g. `0`, `null`, `"unknown"`) *and* flip a diagnostic flag so operators can filter for the gap and update the registry.
+
+```python
+# Bad — operator never notices the new currency isn't registered
+def get_exchange_rate(currency: str) -> float:
+    return RATES.get(currency, 1.0)  # ← silent default of 1.0 hides the gap
+
+# Good — gap is visible
+def get_exchange_rate(currency: str, rates: dict[str, float]) -> float | None:
+    return rates.get(currency)  # caller decides what 'None' means
+
+# at the call site:
+rate = get_exchange_rate(order.currency, RATES)
+if rate is None:
+    logger.debug("No rate registered", extra={"currency": order.currency})
+    quote.conversion_status = "unknown"
+    quote.converted_total = 0
+```
+
+The principle: a defaulted-to-plausible-value is a bug that compounds over time. A visible-gap is a bug that gets fixed the next time someone looks at the dashboard.
 
 ### Isolated failure boundaries
 
@@ -253,13 +267,14 @@ Don't try to land everything at once. Each round: **one small change, run tests,
 
 ---
 
-## Required vs optional kwargs
+## Required config, optional data
 
-**Config that callers must declare:** no defaults. Required positional or keyword-only. The caller stating it explicitly is the whole point.
+Two kinds of parameter, never conflated:
 
-**Data that may not exist this call:** a "no value" default (`null`/`None`/`undefined`/empty) is fine. "Absence" is meaningful and the function handles it.
+- **Configuration the caller must declare** (a primary provider, a registry, a feature flag, a target environment): required, no default. The caller stating it is the whole point: the decision sits at the call site, where someone editing the call would think about it, and a default hides it.
+- **Data that may not exist this call** (an optional message, a partial result): a "no value" default (`null`, `None`, `undefined`, empty) is fine. Absence is meaningful, and the function handles it.
 
-Don't conflate the two. A test-fixture wrapper that fills the required kwargs with sensible test defaults honors the spirit of "no defaults in API" without making every test scream with boilerplate.
+For tests that do not care about the required config, a test-fixture wrapper fills it with sensible test defaults: the API stays strict, and no test carries the boilerplate.
 
 ---
 
@@ -268,11 +283,10 @@ Don't conflate the two. A test-fixture wrapper that fills the required kwargs wi
 Patterns that almost always need refining:
 
 - **Class docstrings that enumerate fields.** They go stale the moment a field is added. Either enumerate exhaustively (and accept the maintenance) or don't enumerate at all (and trust the fields to speak).
-- **YAGNI-flavored rationale.** "Kept as its own class so siblings can be added later" is designing for hypothetical future. The honest rationale is whatever is true *now*.
-- **Context-only comments.** "(paired with X for symmetry)" — useful only in the conversation that produced it. Cut before commit.
-- **Speculative future hooks.** Feature flags for non-existent features. Defensive validation for data that comes from your own boundary-validated input. Backwards-compat shims for callers you control.
-- **Dense one-liners that "save lines."** Three obvious lines beats one clever line. Compression earns its place only when the compressed form is *also* easier to read. See language anti-patterns → "Compressing for Line Count."
-- **Escape-hatch types** (`any` in TypeScript, `Any` in Python, `object` cast in C#, `interface{}` in Go). They disable type checking everywhere they touch. Reach for a real type, generic, structural interface, or precise union instead.
+- **YAGNI-flavored rationale and context-only comments**: "kept as its own class so siblings can be added later", "(paired with X for symmetry)" (`philosophy.md` → Comments).
+- **Speculative future hooks**: feature flags for features that do not exist, defensive validation of your own boundary-validated input, backwards-compat shims for callers you control (`philosophy.md` → The Best Code Is No Code).
+- **Dense one-liners that "save lines."** Three obvious lines beat one clever line. Compression earns its place only when the compressed form is *also* easier to read.
+- **Escape-hatch types** (`any` in TypeScript, `Any` in Python, an `object` cast in C#, `interface{}` in Go). They disable type checking wherever they touch (language coding standards).
 
 ---
 
@@ -303,14 +317,3 @@ Don't summarize the obvious. The user reads the diff. Tell them what they can't 
 This guide is for **substantive refactoring sessions** — multi-step, multi-file, judgment-heavy work. For a one-shot edit ("rename X to Y everywhere"), just do the edit; this guide is overhead.
 
 The dial: the more judgment the task requires, the more this guide matters. The less it requires, the more you should just execute.
-
----
-
-## Reading order for any session
-
-1. **This file** — `refactor-guide.md`.
-2. **The cross-cutting values** — `philosophy.md`.
-3. **The relevant language standards** — `<language>/coding-standards.md` and `<language>/anti-patterns.md`.
-4. **The project's own context** — `CLAUDE.md`, `README.md`, recent commits.
-
-Then look at the code.

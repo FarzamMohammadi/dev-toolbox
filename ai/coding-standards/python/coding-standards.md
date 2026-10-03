@@ -1,12 +1,6 @@
 # Python Coding Standards
 
-These standards govern Python code. Every contributor — human or agent — must adhere to them. No exceptions without justification.
-
-A formatter and linter (Ruff, Black, mypy, pyright) automate what they can: formatting, import ordering, lint rules, type checking. Run the project's lint and type-check commands after every change. These standards cover everything tooling cannot enforce — structure, naming intent, function design, type discipline, and the philosophical foundations behind every decision.
-
-> **Apply with judgment, never mechanically.** No rule justifies code that reads badly. When a rule and clarity collide, the application is wrong, not the rule. Find what an experienced engineer would naturally write that still honors the intent.
-
-> **Respect existing patterns first.** Before applying these standards to an existing codebase, read enough of it to learn the patterns already in place. Propagate the *good* patterns that exist — the deliberate ones that aid readability, maintainability, and evolution. Replace the accidental or harmful ones with what's here. Never propagate garbage just because it exists; never overwrite deliberate choices just because the standard says otherwise. Judgment first.
+These standards govern Python code, for every contributor, human or agent; no exception without a justification. They are applied with judgment and after learning the codebase's own patterns ([`../README.md`](../README.md): judgment first, the two-step rule). Tooling (Ruff, mypy or pyright) enforces formatting, imports, lint and types (§ 10); these cover what it cannot: structure, naming intent, function design, type discipline.
 
 > **Target Python 3.11+.** Standards assume modern Python: PEP 604 union syntax (`str | None`), `match` statements, `Self` type, `tomllib`, `ExceptionGroup`. If your project targets an older version, adapt accordingly — but prefer upgrading the project.
 
@@ -42,8 +36,6 @@ def _decide_priority(input: CreateTaskInput) -> Priority:
 **Two-tier helper placement.** Split helpers by what they touch. A helper that is a *pure function of its arguments* becomes a module-level free function at the file bottom, grouped under a section divider; a helper that *reads instance state* stays a method directly beneath its caller. The placement itself signals — at a glance, before reading a line — which helpers carry state and which don't, and the free functions stay testable without constructing the object. (See [`anti-patterns.md`](anti-patterns.md) → **Methods That Don't Use `self`**.)
 
 **File length:** Cohesion matters more than line count. A 400-line file with one cohesive concept is better than 4 fragmented files. 500+ lines is a smell worth examining — probably mixed concerns — but not a rule.
-
-**`__all__` for public API.** Top-level modules define `__all__` to make the public surface explicit. Internal names stay out.
 
 ---
 
@@ -82,7 +74,7 @@ def _decide_priority(input: CreateTaskInput) -> Priority:
 - **A name says what the thing is and what it is for.** See `../philosophy.md` → Names Carry Purpose. In Python: `concurrent_runs_limit: asyncio.Semaphore`, `shutdown_stack: AsyncExitStack`, `one_run_per_seller_locks: dict[str, asyncio.Lock]`.
 - **Function names follow a grammar by role.** Pick the form that matches what the function *is*, so the reader knows what a call does before reading the body. A **predicate** reads as a question and returns `bool` — `is_eligible`, `has_pending_charges`, `already_registered`. A **pure derivation** (a value computed from its inputs, no side effects) reads `<result>_from_<source>` — `total_from_line_items`, `slug_from_title`. A **command** with a side effect is verb-first and names any secondary effect with `and` (see the bullet above) — `archive_and_notify`.
 - **No `utils`, `helpers`, `misc`, `common`.** These are junk drawers. Move functions to the concept they belong to.
-- **Domain language.** Names mirror the business domain (Ubiquitous Language). `TaskEngine`, `PipelineStage`, `TriggerEvent` — not `ItemProcessor`, `StepExecutor`, `IncomingData`.
+- **Domain language.** Names mirror the business domain (`../philosophy.md` → Philosophical Foundations, ubiquitous language).
 - **Variables are nouns; functions are verbs.** Variable names describe what the value *is*; function names describe what they *do*. `parsed_config` describes a process (the noun is "config"; "parsed" describes how it was produced). `settings` describes what it is. For variables, prefer the noun. Use the verb form on the function that produced it (`parse_config()`).
 - **The established term over a coinage.** Where programmers already have a word, use it: `_normalize`, not `_normal`; `pending_questions`, not `_pending`. A coined word makes every reader stop and look it up.
 - **No prose-shaped names in code.** A function is a verb phrase, never a past tense (`_answered` → `_resume_with_answer`), a bare adjective (`_ready` → `_load_agent`) or a pronoun (`theirs` → `for_seller`). Names that read nicely in a sentence and say nothing in a call are the most common drift in agent-written code.
@@ -117,10 +109,7 @@ def schedule_task(
 
 ### Required Kwargs for Config; `None` Defaults for Data
 
-Distinguish two kinds of parameters:
-
-- **Configuration the caller must declare** — primary provider, registry, feature flag, target environment. The caller stating it explicitly is the whole point: it locates the decision at the call site, which is where someone editing the call would think about it. Make these **required** keyword-only — no default.
-- **Data that may not exist this call** — an optional message, a tool's output, a partial result. "Absence" is meaningful and the function handles it. `None` default is fine.
+The rule is cross-cutting: [`../refactor-guide.md`](../refactor-guide.md) → Required config, optional data. In Python, configuration the caller must declare is a **required** keyword-only parameter with no default, and data that may not exist this call takes a `None` default.
 
 ```python
 # Good — config is required; data is optional
@@ -134,9 +123,7 @@ def process_request(
 ) -> Response: ...
 ```
 
-Don't conflate the two. A `target_region = "us-east-1"` default hides a decision that the call site is the right place to make. A `correlation_id = None` default acknowledges that some requests don't have one — which is true.
-
-For tests that don't care about the required config, write a small fixture wrapper that fills the kwargs with sensible test defaults. That preserves "strict API, no boilerplate in tests" without weakening the production contract.
+A `target_region = "us-east-1"` default hides a decision that the call site is the right place to make. A `correlation_id = None` default acknowledges that some requests don't have one — which is true.
 
 ### No Mutable Default Arguments
 
@@ -236,7 +223,7 @@ If a class manages a resource, implement `__enter__`/`__exit__` (or `__aenter__`
 Never use `typing.Any`. It silently disables type checking at every point it touches. The escape hatches, in order of preference:
 
 1. **The actual type.** If you know the shape, declare it.
-2. **`object`** when you truly accept anything but won't do anything with it beyond passing it through.
+2. **`object`** when you truly accept anything but won't do anything with it beyond passing it through. If the value really is unknowable, use `object` and narrow with `isinstance` before use.
 3. **A `TypeVar`** when the caller knows the type and you're just passing it through generically.
 4. **A `Protocol`** when you need structural typing — the value must have method X but the concrete class doesn't matter.
 5. **A precise union** (`str | int | None`) when the value really can be one of a few things.
@@ -245,19 +232,7 @@ Never use `typing.Any`. It silently disables type checking at every point it tou
 
 ### Type Hints Everywhere
 
-Every function gets parameter types and a return type. Every method. No exceptions for `__init__` (return `None`), private helpers, or "simple" functions. Types are contracts and intent — the reader should never have to guess.
-
-```python
-# Good
-def build_priority_queue(config: SchedulerConfig) -> PriorityQueue:
-    ...
-
-# Bad — no types
-def build_priority_queue(config):
-    ...
-```
-
-Run `mypy --strict` or `pyright` in strict mode. Loosening either is a project-wide decision, not a per-file one.
+Every function gets parameter types and a return type. Every method. No exceptions for `__init__` (return `None`), private helpers, or "simple" functions. Types are contracts and intent — the reader should never have to guess. The checker runs strict (below).
 
 ### Protocols for Structural Typing
 
@@ -465,7 +440,7 @@ def schedule_task(input: CreateTaskInput, queue: PriorityQueue) -> ScheduledTask
 
 ### Strict Type Checker Settings
 
-`pyproject.toml` should enable strict mode for mypy or pyright. For mypy: `strict = true`, `disallow_any_explicit = true`, `disallow_any_generics = true`, `warn_unused_ignores = true`. For pyright: `typeCheckingMode = "strict"`. Loosening any of these is project-wide.
+`pyproject.toml` enables strict mode. For mypy: `strict = true`, `disallow_any_explicit = true`, `disallow_any_generics = true`, `warn_unused_ignores = true`. For pyright: `typeCheckingMode = "strict"`. Loosening any of these is a project-wide decision, never a per-file one.
 
 ---
 
@@ -531,7 +506,17 @@ raise Exception(f"invalid value: {value}")
 
 Let exceptions bubble unless you can meaningfully handle them (retry, fallback, translate for a different boundary). Never catch just to log and re-raise. Boundary layers (CLI handlers, request handlers, top-level orchestration loops) are the natural catch-all points.
 
-**Never use bare `except:` or `except Exception:` without a specific reason.** Bare except catches `KeyboardInterrupt` and `SystemExit` — almost always wrong. `except Exception:` is acceptable only at the outermost boundary, and only with a comment explaining why.
+**Never use bare `except:` or `except Exception:` without a specific reason.** Bare except catches `KeyboardInterrupt` and `SystemExit` — almost always wrong. `except Exception:` is acceptable only at the outermost boundary. Where it is warranted, its comment opens with `Boundary:` and says what the boundary protects, and it logs with `logger.exception(...)` so the traceback survives. The marker makes the deliberate external-I/O edge that must not crash the caller visibly different from a lazy catch-all hiding bugs.
+
+```python
+try:
+    deliver(payload)
+except Exception:
+    # Boundary: a malformed payload or a transient sink failure must not abort the
+    # batch — log it and move to the next item.
+    logger.exception("Delivery failed for item %s", item_id)
+    return
+```
 
 ### Propagation Through Layered Boundaries
 
@@ -606,7 +591,7 @@ Relative imports are tolerable within a tightly-coupled subpackage where the rel
 
 ### Explicit Public API via `__init__.py`
 
-A package's `__init__.py` defines its public surface. Internal modules import directly from each other — never through their own package's `__init__.py`.
+A package's `__init__.py` defines its public surface. Internal modules import directly from each other, never through their own package's `__init__.py`, which risks an import cycle.
 
 ```python
 # Consumer (outside the package):
@@ -615,10 +600,6 @@ from task_engine import TaskEngine
 # Internal (within the package):
 from task_engine.state_machine import StateMachine  # Direct, not through __init__
 ```
-
-### No Re-Imports That Just Forward
-
-If `package/__init__.py` re-exports `StateMachine` and you do `from package.state_machine import StateMachine` *inside* the package, you've created an import cycle risk. Internal code uses the direct path.
 
 ### Module-Level `__all__` for Public Surface
 
@@ -799,7 +780,7 @@ def test_can_transition_returns_correct_value_for_state(input, expected):
 
 ### Mocking
 
-Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal modules of your own code.
+Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal modules of your own code. Mocking another module's functions to test the current one couples tests to internal structure — refactors break tests that should still pass.
 
 Prefer `unittest.mock` or `pytest-mock`'s `mocker` fixture. For HTTP, prefer `respx` (httpx) or `responses` (requests) — they intercept at the network layer, not by patching internal functions.
 
@@ -815,7 +796,7 @@ Prefer `unittest.mock` or `pytest-mock`'s `mocker` fixture. For HTTP, prefer `re
 
 ### Automated by Tooling
 
-Ruff (formatter + linter) and mypy/pyright handle formatting (88 or 120 char lines — pick one per project), import ordering, lint rules, and type checking. Run `ruff format && ruff check && mypy .` after every change. The standards below cover what tooling cannot automate.
+Ruff (formatter + linter) and mypy/pyright handle formatting (88 or 120 char lines; pick one per project), import ordering, lint rules and type checking. Run the project's format, lint and type-check commands (`ruff format && ruff check && mypy .`) after every change.
 
 ### Visual Principles
 
@@ -828,28 +809,7 @@ Ruff (formatter + linter) and mypy/pyright handle formatting (88 or 120 char lin
 
 ### Readability Over Line Count
 
-Readability and intuition come first. Compression earns its place **only** when it also improves clarity (and other considerations like correctness, debuggability, and onboarding cost). Fewer lines is not a goal — it is sometimes a side effect of a better expression of the same idea.
-
-The test: does the compressed form read as easily as the verbose form for a contributor who has never seen this file? If not, the verbose form wins. Two clear lines beat one clever line every time.
-
-```python
-# Bad — compressed but dense; reader must parse three idioms stacked together
-# (** spread, `or {}` fallback, `dict.fromkeys`) to understand what is happening
-merged_labels = {**(base_labels or {}), **dict.fromkeys(extra_keys, "default")}
-
-# Good — verbose but obvious; each line states one fact
-merged_labels = dict(base_labels or {})
-for key in extra_keys:
-    merged_labels[key] = "default"
-```
-
-Other patterns that trade clarity for line count and should be avoided when they cost readability:
-- **Walrus inside comprehension filters.** `if (x := lookup(k)) is not None` smuggles assignment into a conditional. Two lines (one to bind, one to filter) read more cleanly.
-- **Nested ternaries.** `a if cond1 else (b if cond2 else c)` — split into an `if` chain.
-- **One-liners that hide branching.** `result = work() if ready else default` is fine; `result = (work().transform() if ready and not skip else default if has_default else None)` is not.
-- **Stacked unpacking with conditional defaults.** `{**(maybe or {}), **{k: v for ...}}` — write the loop.
-
-The lint silencer is a red flag here. If you find yourself reaching for a more "clever" form to silence Ruff's `C420` or similar, the lint rule is suggesting a style — but the readable form is the right answer; add a `# noqa: <code>  # <why>` or just leave the obvious form (linters are guides, not architects).
+Fewer lines is not a goal; two clear lines beat one clever line. The rule, its examples and its smells (walrus in a filter, nested ternaries, stacked unpacking, a clever form to silence a lint rule): [`anti-patterns.md`](anti-patterns.md) → Compressing for Line Count.
 
 ---
 
@@ -867,9 +827,7 @@ The test: when you change a value, do you have to remember every other place it 
 
 ### Co-Locate Registries with Their Producers
 
-When a registry (a dict, a list, a config) lives in a module other than where it's *consumed*, drift becomes invisible. The fix: put the registry next to where the thing being registered is *created* — not next to where it's *used*.
-
-Example shape: a per-region quota registry (`REGION_QUOTAS: dict[str, int]`) is consumed by the rate-limiting layer. But the obvious place to put it is **next to the region-config factories** (`build_us_region_config`, `build_eu_region_config`) — because that's the file someone editing the region lineup would touch. When they add a new region in that file, the quota registry is staring at them three lines below.
+**A registry lives where someone editing the registered thing would naturally look**, next to where the things are *created*, not where they are *used* (`../refactor-guide.md` → Where things live):
 
 ```python
 # In regions.py — registry sits with the producers
@@ -884,10 +842,6 @@ REGION_QUOTAS: dict[str, int] = {
 # In rate_limit/limiter.py — consumer imports
 from regions import REGION_QUOTAS
 ```
-
-The opposite anti-pattern: a registry buried in a consumer module that the producer-side editor never opens. Then the registry goes stale and the consumer silently degrades.
-
-The rule of thumb: **a registry lives where someone editing the registered thing would naturally look.** Not where it's queried.
 
 ---
 

@@ -45,9 +45,10 @@ for key in extras:
 ```
 
 Related smells from this same instinct:
-- Walrus operators inside comprehension filters (`if (x := lookup(k)) is not None`)
-- Nested ternaries (`a if c1 else b if c2 else c`)
-- Reaching for a "clever" form to silence a lint rule (e.g. dict-comprehension → `dict.fromkeys` for `C420`) when the obvious form is what a reader would expect — leave the obvious form, add a `# noqa` if needed, or restructure honestly.
+- Walrus operators inside comprehension filters (`if (x := lookup(k)) is not None`): bind on one line, filter on the next.
+- Nested ternaries (`a if c1 else b if c2 else c`): an `if` chain.
+- One-liners that hide branching: `result = work() if ready else default` is fine; `result = (work().transform() if ready and not skip else default if has_default else None)` is not.
+- Reaching for a "clever" form to silence a lint rule (e.g. dict-comprehension → `dict.fromkeys` for `C420`) when the obvious form is what a reader would expect — leave the obvious form, add a `# noqa: <code>  # <why>` if needed, or restructure honestly. Linters are guides, not architects.
 
 A comprehension that stacks multiple `for`/`if` clauses is the same instinct in loop form. It reads worse than a named helper with an explicit, typed loop — and the helper gets a name and a return type the comprehension can't carry:
 
@@ -88,49 +89,11 @@ Making decisions on behalf of the user without communicating them is the fastest
 
 ## Documenting Invariants Instead of Encoding Them
 
-A comment that says *"every function below does X"* is a promise the next person has to verify by hand. If the language has a construct to make X true by construction — a decorator, a base class, a type — use it. The construct's name becomes the contract; the comment becomes redundant; a function missing it visibly doesn't obey the contract.
-
-```python
-# Bad — the comment is a promise nothing enforces
-# All handlers catch their own exceptions and record a metric on failure.
-def handle_signup(event): ...
-def handle_login(event): ...
-def handle_logout(event): ...
-
-# Good — the decorator is the contract; missing decorator is visibly wrong
-@safe_handler(metric="signup_failed")
-def handle_signup(event): ...
-
-@safe_handler(metric="login_failed")
-def handle_login(event): ...
-```
-
-The same pattern: type system over assertion comments, exhaustiveness checking over "remember to update all cases" comments, dataclass over "this dict always has these keys."
+A comment that says *"every function below does X"* is a promise the next person has to verify by hand. Make X true by construction instead: [`../refactor-guide.md`](../refactor-guide.md) → Encode contracts in code, not comments.
 
 ## Silent Staleness
 
-When data is missing — an unrecognized currency, an absent feature-flag entry, a config that disappeared — the wrong fix is to *silently* default to a plausible value. The dashboard will show wrong-but-believable numbers forever and nobody will notice the gap.
-
-The right fix: **make the staleness visible.** Emit a sentinel (e.g. `0`, `null`, `"unknown"`) *and* flip a diagnostic flag so operators can filter for the gap and update the registry.
-
-```python
-# Bad — operator never notices the new currency isn't registered
-def get_exchange_rate(currency: str) -> float:
-    return RATES.get(currency, 1.0)  # ← silent default of 1.0 hides the gap
-
-# Good — gap is visible
-def get_exchange_rate(currency: str, rates: dict[str, float]) -> float | None:
-    return rates.get(currency)  # caller decides what 'None' means
-
-# at the call site:
-rate = get_exchange_rate(order.currency, RATES)
-if rate is None:
-    logger.debug("No rate registered", extra={"currency": order.currency})
-    quote.conversion_status = "unknown"
-    quote.converted_total = 0
-```
-
-The principle: a defaulted-to-plausible-value is a bug that compounds over time. A visible-gap is a bug that gets fixed the next time someone looks at the dashboard.
+A plausible default standing in for missing data hides the gap forever. Make the gap visible instead: [`../refactor-guide.md`](../refactor-guide.md) → Visible staleness beats silent staleness.
 
 ## Pass-through Parameters Without Use
 
@@ -198,59 +161,6 @@ The general rule: if you're about to write code that maps from one shape to anot
 
 ## Python-Specific
 
-### Bare `except:` and Broad `except Exception:`
-
-```python
-# Bad — catches KeyboardInterrupt, SystemExit, MemoryError. Hides bugs.
-try:
-    do_thing()
-except:
-    pass
-
-# Bad — too broad, hides programming errors
-try:
-    do_thing()
-except Exception:
-    logger.warning("something broke")
-```
-
-Catch the specific exceptions you can handle. `except Exception:` is acceptable only at the outermost boundary, with a comment explaining why, and always with `logger.exception(...)` so the traceback survives.
-
-When that boundary catch *is* warranted, mark its justification with a `Boundary:` prefix. The marker makes a legitimate broad `except` — the deliberate external-I/O edge that must not crash the caller — visibly different from a lazy catch-all that's hiding bugs. A reader scanning for swallowed errors learns which ones are intentional.
-
-```python
-try:
-    deliver(payload)
-except Exception:
-    # Boundary: a malformed payload or a transient sink failure must not abort the
-    # batch — log it and move to the next item.
-    logger.exception("Delivery failed for item %s", item_id)
-    return
-```
-
-### Mutable Default Arguments
-
-```python
-# Bad — `items` is shared across all calls
-def append_item(item: str, items: list[str] = []) -> list[str]:
-    items.append(item)
-    return items
-
-# Good
-def append_item(item: str, items: list[str] | None = None) -> list[str]:
-    items = items if items is not None else []
-    items.append(item)
-    return items
-```
-
-The default is evaluated once, at function definition. Mutating it leaks state across calls — a classic, silent bug.
-
-### Using `Any` to Silence Type Errors
-
-`Any` disables type checking everywhere it touches. Reach for `object`, `TypeVar`, `Protocol`, or a precise union instead. If the value really is unknowable, use `object` and narrow with `isinstance` before use.
-
-`# type: ignore` without an error code or comment is the same anti-pattern. If you must, be specific: `# type: ignore[arg-type]  # mypy false positive on Self in mixin`.
-
 ### Defensive Programming Inside the Boundary
 
 Re-validating data five layers deep that was already validated at the boundary. If `parse_task_input` returned a `CreateTaskInput`, downstream code doesn't need to check `if input.title:` again — the model already proved it exists. Defensive checks inside the boundary are a sign the boundary doesn't trust itself. Fix the boundary instead. The same shape at the other end: a branch whose comment says it cannot happen (`if value is None: return []  # validated earlier`) means the value is optional where it should be required; make it required where it is declared, and the branch goes.
@@ -282,10 +192,6 @@ value = my_dict.get(key, default)
 
 Exceptions are for *exceptional* cases. When the API provides a non-exceptional path (`dict.get`, `next(iter, default)`, `Optional` returns), use it.
 
-### Mocking Internals in Tests
-
-Mocking another module's functions to test the current one couples tests to internal structure — refactors break tests that should still pass. Mock only at the system boundary (network, filesystem, time, external services). Internal collaboration is tested by calling the real code with real data.
-
 ### Dict-as-Struct
 
 Passing `dict[str, object]` around as if it were a structured type. The reader has to guess every key. The type checker can't help. Refactor into a `dataclass`, Pydantic model, or `TypedDict` so the shape is named and checkable.
@@ -303,26 +209,6 @@ class Task:
 
 def process(task: Task) -> ProcessResult: ...
 ```
-
-### Terse Loop & Binding Variables
-
-Single- or double-letter loop variables (`o`, `inv`, `e`, or `i` for a domain item) force the reader to re-derive what the variable holds every time it appears. "It's a small scope" is not an excuse — name the iteration variable for the singular of the collection.
-
-```python
-# Bad
-for o in orders: ...
-for inv in invoices: ...
-async for e in stream(source): yield e
-results = [r for r in fetch()]
-
-# Good
-for order in orders: ...
-for invoice in invoices: ...
-async for event in stream(source): yield event
-results = [result for result in fetch()]
-```
-
-The only exceptions: a deliberately-unused binding (`_`), and conventional `i`/`j` for a pure numeric `range()` with no domain meaning. See [`coding-standards.md`](coding-standards.md) → **Naming**.
 
 ### `*args, **kwargs` as Default
 
@@ -358,66 +244,13 @@ A class with 20+ methods doing unrelated things. The Class noun has become a jun
 
 `pathlib.Path` is composable, typed, and reads like the operations it performs (`path / "subdir" / "file.txt"`). `os.path.join(os.path.dirname(...), ...)` is verbose and stringly-typed. Use `pathlib` for new code.
 
-### Manual Resource Cleanup
-
-```python
-# Bad — leaks the file handle on exception
-f = open(path)
-data = f.read()
-f.close()
-
-# Good
-with open(path) as f:
-    data = f.read()
-```
-
-If you find yourself writing `try/finally` to close something, ask whether a context manager already exists (or whether you should write one with `__enter__`/`__exit__` or `@contextmanager`).
-
 ### Floating Coroutines
 
-Calling an `async` function without `await` and without `asyncio.create_task` (with a reference held). The coroutine warns at most and never runs — or runs partially and then vanishes. Always `await` or schedule with a held reference.
-
-### Catching `asyncio.CancelledError` and Swallowing It
-
-```python
-# Bad — task can never be cancelled
-try:
-    await long_op()
-except asyncio.CancelledError:
-    pass
-
-# Good — release resources then re-raise
-try:
-    await long_op()
-except asyncio.CancelledError:
-    await release()
-    raise
-```
-
-`CancelledError` is structured concurrency's mechanism for stopping work. Swallowing it breaks every cancellation path above you.
+Calling an `async` function without `await` and without `asyncio.create_task` (with a reference held). The coroutine warns at most and never runs — or runs partially and then vanishes. Always `await` or schedule with a held reference (`coding-standards.md` § 14).
 
 ### Module-Level Side Effects
 
 Running I/O, network calls, or other side effects at module import time. Imports should be free of observable effects — readers expect importing a module to be cheap and idempotent. Put side effects inside functions that the caller invokes explicitly.
-
-### `@lru_cache` / `@cache` on Instance Methods
-
-```python
-# Bad — every Client instance is kept alive forever by the cache
-class Client:
-    @lru_cache
-    def fetch(self, key: str) -> bytes: ...
-```
-
-The cache holds a reference to `self`, so the instance can never be garbage collected. Move the cached function to module level, or use `cachetools` with a weak-reference strategy if you genuinely need per-instance caching. Ruff's `B019` rule catches this — leave it on.
-
-### Bare `@cache` on Unbounded Input
-
-`@functools.cache` has no size limit. Used on a function whose input domain is unbounded (URLs, user IDs, request payloads), it leaks memory until the process dies. Use `@lru_cache(maxsize=N)` with a deliberate cap whenever the input domain isn't trivially small and bounded.
-
-### `asyncio.wait_for` in New Code
-
-`wait_for` is the pre-3.11 way to add timeouts. Modern code uses `asyncio.timeout()` (context manager) — it composes with `TaskGroup`, wraps blocks rather than single awaits, and avoids the extra wrapper task. Migrating existing `wait_for` calls is low priority; writing new ones is the anti-pattern.
 
 ### Methods That Don't Use `self`
 
@@ -487,7 +320,3 @@ class CustomerProfile(BaseModel):
 ```
 
 This generalizes: any docstring that duplicates information the code already conveys (field lists, method names, simple types) is a maintenance trap. Load-bearing docstrings explain purpose, invariants, and constraints — not field inventories.
-
-### Overriding Without `@override` (3.12+)
-
-In a 3.12+ project, every method that overrides a base-class method should carry `@typing.override`. Missing it means the day someone renames the parent's method, the child silently becomes an unrelated method instead of failing type-check. Enable `reportImplicitOverride = "error"` (pyright) or the mypy equivalent so the *absence* of `@override` is itself a type error.

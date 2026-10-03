@@ -1,14 +1,6 @@
 # Coding Philosophy
 
-The language-agnostic principles underneath every standard. Read this **after** `refactor-guide.md` and **before** any `<language>/` file, every session.
-
-Three layers, three jobs:
-
-- **`refactor-guide.md`** — the *mode*: how to run a session collaboratively, when to push back, what earns its place.
-- **This file** — the *values*: the durable principles that hold in any language. What to internalize.
-- **`<language>/coding-standards.md` + `anti-patterns.md`** — the *patterns*: what those values look like in a specific language's syntax and tooling.
-
-Examples here are concrete (and lean on one language for legibility), but the principle is the point — translate the syntax to your language's equivalent. None of this justifies code that reads badly: when a rule and clarity collide, the application is wrong, not the rule.
+The *values*: the durable, language-agnostic principles underneath every standard, what to internalize. Read after `refactor-guide.md` and before any `<language>/` file ([`README.md`](README.md)); none of it justifies code that reads badly.
 
 ---
 
@@ -17,7 +9,7 @@ Examples here are concrete (and lean on one language for legibility), but the pr
 These files are long, and not every rule weighs the same. When time or attention is short, these come first, in this order; each one caught real defects that a skim of the rest missed.
 
 1. **A name says what the thing is and what it is for.** The reader has nothing else in front of them (below).
-2. **Nothing is silent.** No plausible default standing in for a missing fact, no branch that "can't happen", no empty result without its reason, no optional argument that skips a check. `anti-patterns.md` → Silent Staleness, Defensive Programming Inside the Boundary, An Optional Argument That Skips a Check.
+2. **Nothing is silent.** No plausible default standing in for a missing fact, no branch that "can't happen", no empty result without its reason, no optional argument that skips a check. `refactor-guide.md` → Visible staleness beats silent staleness; `anti-patterns.md` → Defensive Programming Inside the Boundary, An Optional Argument That Skips a Check.
 3. **Things live with what they belong to.** A component's constants, builder and settings sit in its own module; the entry point only wires them together (below).
 4. **Code to the contract you have.** Once an interface exists, nothing outside its implementation names the implementation (below).
 5. **A required value is required where it is declared.** Not optional in the schema and checked somewhere later.
@@ -111,7 +103,7 @@ Two rules of thumb:
 - **Don't overdo it.** Comment density is not a virtue. A file thick with comments that restate the code is *harder* to read — the signal drowns in narration. Reach for a comment when the code genuinely can't speak; otherwise let it speak. When you do write one, keep it tight.
 - **Move the why to where it's executed, not where it's referenced.** If a producer has surprising behavior, document it on the producer, not on every call site. One durable note beats N copies that drift.
 
-When a comment describes a contract ("everything below does X"), prefer to **make it true by construction** — a base type, a wrapper, a decorator — so the convention enforces itself and the comment becomes redundant. (See `refactor-guide.md` → "Encode contracts in code, not comments.")
+When a comment describes a contract ("everything below does X"), **make it true by construction** instead (`refactor-guide.md` → Encode contracts in code, not comments).
 
 ---
 
