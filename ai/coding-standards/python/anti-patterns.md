@@ -1,41 +1,15 @@
 # Python Anti-Patterns
 
-Things that look productive but hurt the project. If you catch yourself doing any of these, stop and reconsider.
-
-The first section is language-agnostic — these apply to any codebase. The Python-specific section follows.
+Things that look productive but hurt the project, in Python. If you catch yourself doing any of these, stop and reconsider. The anti-patterns that hold in any language are in [`../anti-patterns.md`](../anti-patterns.md), read before this file.
 
 ---
 
-## YAGNI Without Confirmation
-
-Don't add features, abstractions, or infrastructure the user didn't ask for. "We might need this later" is not a reason to build it now. If you see a genuine future need, raise it — then wait for confirmation before acting. The user decides scope, not the agent.
-
-## Gold-Plating
-
-Shipping "working" on time beats shipping "perfect" late. But "working" is not "done" — the project's definition of done is the bar, not personal taste. The tension is real: meet the bar fully, then stop. Don't polish beyond what the checklist demands.
-
-## Assuming Over Asking
-
-When uncertain — ask. When "pretty sure" — still ask. Assumptions compound silently. A wrong assumption that ships is harder to fix than a question that takes 30 seconds. This applies to scope, implementation approach, naming, architecture, and especially edge cases.
-
-## Premature Optimization
-
-Don't optimize before measuring. Write clear, correct code first. Profile when performance is actually a problem — not when you imagine it might be. The bottleneck is almost never where you think it is.
-
-## Cargo Culting
-
-Don't copy patterns without understanding why they exist in this codebase. A pattern that solved a problem in module A may be unnecessary in module B. Every pattern earns its place through the specific problem it solves here — not because it exists elsewhere.
-
-## Scope Creep Without Consent
-
-Expanding task scope without explicit user agreement is a violation of trust. If you discover adjacent work that needs doing, surface it — don't silently include it. The user decides whether to expand scope, defer it, or ignore it.
-
 ## Compressing for Line Count
 
-Collapsing multiple clear lines into one dense expression because "it's shorter." Fewer lines is not a goal — clarity is. Compression earns its place **only** when the compressed form is *also* easier to read for someone new to the file. If the reader has to mentally unpack stacked idioms (`**` spread + `or {}` fallback + `dict.fromkeys`) on one line to understand what's happening, the verbose form wins.
+The rule holds in any language: [`../anti-patterns.md`](../anti-patterns.md) → Compressing for Line Count. Its Python forms:
 
 ```python
-# Bad — three idioms stacked into one line
+# Bad — three idioms stacked into one line: `**` spread + `or {}` fallback + `dict.fromkeys`
 merged = {**(maybe or {}), **dict.fromkeys(extras, "default")}
 
 # Good — each line says one thing
@@ -46,8 +20,6 @@ for key in extras:
 
 Related smells from this same instinct:
 - Walrus operators inside comprehension filters (`if (x := lookup(k)) is not None`): bind on one line, filter on the next.
-- Nested ternaries (`a if c1 else b if c2 else c`): an `if` chain.
-- One-liners that hide branching: `result = work() if ready else default` is fine; `result = (work().transform() if ready and not skip else default if has_default else None)` is not.
 - Reaching for a "clever" form to silence a lint rule (e.g. dict-comprehension → `dict.fromkeys` for `C420`) when the obvious form is what a reader would expect — leave the obvious form, add a `# noqa: <code>  # <why>` if needed, or restructure honestly. Linters are guides, not architects.
 
 A comprehension that stacks multiple `for`/`if` clauses is the same instinct in loop form. It reads worse than a named helper with an explicit, typed loop — and the helper gets a name and a return type the comprehension can't carry:
@@ -66,118 +38,7 @@ def in_stock_item_ids(orders: list[Order]) -> list[ItemId]:
     return ids
 ```
 
-## Half-Applied Rename
-
-Renaming a symbol but leaving some references on the old name. A rename is finished only when *every* call site, test, and docstring uses the new name. A half-applied rename is worse than none: two names for one thing imply they're *different* things, and the next reader burns time hunting for a distinction that isn't there.
-
-```python
-# Bad — the parameter was renamed to `dry_run`, but a caller still passes the old name
-def schedule(task: Task, *, dry_run: bool = False) -> None: ...
-
-schedule(task, preview=True)   # ← stale name: silently wrong, or a TypeError at runtime
-```
-
-Treat the rename and its propagation as one atomic change — grep for the old name before you call it done. A strict type checker and a full test run catch the references your eyes miss.
-
-## Dogmatic Rule Following
-
-These standards are strong defaults, not absolute laws. When a specific case deliberately calls for deviation, deviate — but document why. The test: "Is this deviation intentional and justified, or am I being lazy?" The few invariants that *are* absolute should be called out as such by the project itself (e.g., a top-level architecture doc) — everything else is a default that judgment overrides when warranted.
-
-## Silent Decisions
-
-Making decisions on behalf of the user without communicating them is the fastest way to lose alignment. Every non-trivial decision gets surfaced: what you chose, why, and what alternatives existed. The user is always the compass.
-
-## Documenting Invariants Instead of Encoding Them
-
-A comment that says *"every function below does X"* is a promise the next person has to verify by hand. Make X true by construction instead: [`../refactor-guide.md`](../refactor-guide.md) → Encode contracts in code, not comments.
-
-## Silent Staleness
-
-A plausible default standing in for missing data hides the gap forever. Make the gap visible instead: [`../refactor-guide.md`](../refactor-guide.md) → Visible staleness beats silent staleness.
-
-## Pass-through Parameters Without Use
-
-A function that takes parameters *only to forward them* to a downstream callee — without reading them itself — is a structural signal: those parameters belong together as a typed bundle, or the call chain is wrong.
-
-```python
-# Bad — process_order receives 3 params it never uses; just forwards to record_audit
-def process_order(
-    order,
-    customer_email,      # ← only used by audit
-    customer_tier,       # ← only used by audit
-    customer_region,     # ← only used by audit
-):
-    result = compute_total(order)
-    record_audit(
-        order, customer_email=customer_email,
-        customer_tier=customer_tier, customer_region=customer_region,
-    )
-
-# Good — bundle them into a named type at the source; the intermediary
-# carries one opaque object instead of three pieces it knows nothing about
-@dataclass(frozen=True)
-class AuditContext:
-    customer_email: str
-    customer_tier: str
-    customer_region: str
-
-def process_order(order, audit_context):
-    result = compute_total(order)
-    record_audit(order, audit_context=audit_context)
-```
-
-The bundle does three things at once: gives the cohesive concept a *name*, removes the intermediary's apparent dependency on what it doesn't use, and makes the call chain reveal *whose* concern each piece is.
-
-## Tuple Returns Often Hide Multiple Jobs
-
-A function returning a tuple of two unrelated things is often doing two jobs in one. The tuple is the smell; the fix is usually to split the responsibility.
-
-```python
-# Bad — build_client does two jobs: fetch the config AND build the client
-def build_client(account_id) -> tuple[Client, Config]:
-    config = fetch_config(account_id)
-    client = Client(endpoint=config.endpoint, timeout=config.timeout)
-    return client, config   # ← caller needs both halves
-
-# Good — caller sequences the steps; each function has one job
-config = fetch_config(account_id)
-client = build_client(config)
-metrics = init_metrics(config, account_id)
-```
-
-Exception: tuples are fine for *naturally paired* returns (e.g. `divmod(a, b) -> (quotient, remainder)`, an iterator returning `(key, value)`). The anti-pattern is the *unrelated* pair returned because a function was doing two jobs.
-
-## Reimplementing What the SDK Gives You
-
-Before writing a derivation, a registry, or a parsing helper to extract some piece of information, **ground in the SDK first.** Read the type definitions, inspect the object in a REPL, grep the library source. The thing you're about to build may already exist as a first-class field.
-
-Illustrative shape: a service hand-rolls a prefix-matching dict to attribute records to regions (`us-east-1 -> us`, `eu-west-2 -> eu`, etc.). The cloud SDK's response object already carries a `region_partition` field set directly by the API. The whole derivation is dead weight that also has to be maintained as new regions ship.
-
-The fix is mechanical (replace the derived value with the SDK field); the cost of not catching it is years of stale code that drifts with every upstream release.
-
-The general rule: if you're about to write code that maps from one shape to another, ask first whether the upstream already gives you the target shape.
-
----
-
-## Python-Specific
-
-### Defensive Programming Inside the Boundary
-
-Re-validating data five layers deep that was already validated at the boundary. If `parse_task_input` returned a `CreateTaskInput`, downstream code doesn't need to check `if input.title:` again — the model already proved it exists. Defensive checks inside the boundary are a sign the boundary doesn't trust itself. Fix the boundary instead. The same shape at the other end: a branch whose comment says it cannot happen (`if value is None: return []  # validated earlier`) means the value is optional where it should be required; make it required where it is declared, and the branch goes.
-
-### An Optional Argument That Skips a Check
-
-A safety check made optional — `known: Mapping | None = None`, where `None` means "don't check" — is skipped by the first caller that forgets it, silently. A check every caller owes is a required argument; a test that doesn't care passes a stand-in that accepts everything, which states that choice where it is made.
-
-```python
-# Bad — a new caller that omits `known` links any channel name, typos included
-def link_channel(seller_id: str, channel: str, *, known: Mapping[str, RefCheck] | None = None): ...
-
-# Good — every caller says which channels exist
-def link_channel(seller_id: str, channel: str, *, known: Mapping[str, RefCheck]): ...
-```
-
-### Catching Exceptions for Expected Control Flow
+## Catching Exceptions for Expected Control Flow
 
 ```python
 # Bad — using exceptions for flow control
@@ -192,7 +53,7 @@ value = my_dict.get(key, default)
 
 Exceptions are for *exceptional* cases. When the API provides a non-exceptional path (`dict.get`, `next(iter, default)`, `Optional` returns), use it.
 
-### Dict-as-Struct
+## Dict-as-Struct
 
 Passing `dict[str, object]` around as if it were a structured type. The reader has to guess every key. The type checker can't help. Refactor into a `dataclass`, Pydantic model, or `TypedDict` so the shape is named and checkable.
 
@@ -210,11 +71,11 @@ class Task:
 def process(task: Task) -> ProcessResult: ...
 ```
 
-### `*args, **kwargs` as Default
+## `*args, **kwargs` as Default
 
 Variadic arguments are powerful and almost always wrong. They erase the type signature — readers and tools can't see what's accepted. Use explicit parameters unless you're genuinely writing a passthrough wrapper or a true variadic function (`max`, `print`).
 
-### Building a kwargs dict to splat into a constructor/call
+## Building a kwargs dict to splat into a constructor/call
 
 Assembling arguments in a `dict` and `**`-splatting them — usually to make one argument conditional — throws away type checking. The checker can't validate `**kwargs` against the signature, so a wrong or unsupported key only blows up at runtime. Pass arguments explicitly; gate the optional one.
 
@@ -232,27 +93,27 @@ client = HttpClient(base_url=url, timeout=30, retries=3, cache=cache)
 
 If a kwarg must be *omitted* (not just empty) on some versions/paths, that's a real case for a small conditional `**({"k": v} if cond else {})` — but reach for it only when omission and "empty value" genuinely differ. Default to the explicit call.
 
-### Monkey-Patching
+## Monkey-Patching
 
 Reassigning attributes on third-party modules or classes at runtime. It works until two pieces of code patch the same thing, or until the upstream changes, or until you forget you did it. Use composition, subclassing, or dependency injection instead.
 
-### God-Object Classes
+## God-Object Classes
 
 A class with 20+ methods doing unrelated things. The Class noun has become a junk drawer. Split by responsibility — small classes that compose beat one class that does everything.
 
-### Using `os.path` Where `pathlib` Works
+## Using `os.path` Where `pathlib` Works
 
 `pathlib.Path` is composable, typed, and reads like the operations it performs (`path / "subdir" / "file.txt"`). `os.path.join(os.path.dirname(...), ...)` is verbose and stringly-typed. Use `pathlib` for new code.
 
-### Floating Coroutines
+## Floating Coroutines
 
 Calling an `async` function without `await` and without `asyncio.create_task` (with a reference held). The coroutine warns at most and never runs — or runs partially and then vanishes. Always `await` or schedule with a held reference (`coding-standards.md` § 14).
 
-### Module-Level Side Effects
+## Module-Level Side Effects
 
 Running I/O, network calls, or other side effects at module import time. Imports should be free of observable effects — readers expect importing a module to be cheap and idempotent. Put side effects inside functions that the caller invokes explicitly.
 
-### Methods That Don't Use `self`
+## Methods That Don't Use `self`
 
 If a method never references `self`, it's a free function pretending to be a method. The class membership misleads the reader about OO structure (suggests state coupling that isn't there) and forces tests to instantiate the class for no reason.
 
@@ -273,7 +134,7 @@ Side benefit: free functions are testable without mocking an instance. Tests sto
 
 The Python-flavored fix when you can't move it (e.g. you want to keep the namespace): `@staticmethod`. But ask first whether it should live on the class at all — usually the answer is no, and a module-level function is cleaner.
 
-### Transliterating Another Language's Idiom
+## Transliterating Another Language's Idiom
 
 Porting a construct wholesale from the language you came from instead of using Python's natural form. The code works, but it reads as foreign, and a fluent Python reader pays a tax decoding why it's shaped that way.
 
@@ -296,7 +157,7 @@ def truncate(value: str, limit: int) -> str: ...
 
 The same tax shows up as a class of `@classmethod`s standing in for a static holder (use a module, or a frozen `@dataclass` when there is genuinely state), a sentinel object where `T | None` belongs, or hand-written getters/setters where a plain attribute or `@property` is idiomatic. The test: would someone who only ever wrote Python recognize it as natural? See [`../philosophy.md`](../philosophy.md) → **Idiom Over Transliteration**.
 
-### Class Docstrings That Enumerate Fields
+## Class Docstrings That Enumerate Fields
 
 ```python
 # Bad — list goes stale the moment someone adds a field, and they often do silently

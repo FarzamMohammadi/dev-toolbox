@@ -8,8 +8,9 @@ Every session, before looking at the code:
 
 1. **`refactor-guide.md`**, the *mode*: how to work collaboratively, when to push back, what earns its place.
 2. **`philosophy.md`**, the *values*: the language-agnostic principles to internalize (the best code is no code, names, cohesion, comments, the philosophical foundations).
-3. **`<language>/coding-standards.md`** and **`<language>/anti-patterns.md`**, the *patterns*: what good code looks like in that language, and what looks productive but hurts.
-4. **The project's own context**: its `AGENTS.md` or `CLAUDE.md`, `README.md`, recent commits.
+3. **`anti-patterns.md`**, the *traps*: what looks productive but hurts, in any language.
+4. **`<language>/coding-standards.md`** and **`<language>/anti-patterns.md`**, the *patterns*: what good code looks like in that language, and what hurts in it.
+5. **The project's own context**: its `AGENTS.md` or `CLAUDE.md`, `README.md`, recent commits.
 
 Without the guide, the standards become a mechanical checklist; with it, they become tools used with judgment.
 
@@ -32,12 +33,13 @@ A project convention that deliberately deviates from these standards is a decisi
 coding-standards/
   refactor-guide.md      ← the mode: how to run a session
   philosophy.md          ← the values: language-agnostic principles + foundations
+  anti-patterns.md       ← the traps: what looks productive but hurts, in any language
   <language>/
     coding-standards.md  ← positive rules: how to write code well
-    anti-patterns.md     ← negative rules: what looks productive but hurts
+    anti-patterns.md     ← negative rules specific to the language
 ```
 
-A cross-cutting value lives once, in `philosophy.md` or `refactor-guide.md`, and the language files point to it rather than restating it. Each rule is stated in one place; the other file names it in a line. Anti-patterns are largely language-agnostic (YAGNI, cargo-culting, silent decisions), and each language's file appends its own section.
+What holds in any language lives once, outside the language folders: in `refactor-guide.md`, `philosophy.md` or `anti-patterns.md`. A language folder holds only what is specific to that language, and points to the rest rather than restating it. Each rule is stated in one place; a file that needs it elsewhere names it in a line.
 
 - `python/`: type hints (no `Any`), pydantic and dataclasses, asyncio, ruff.
 - `typescript/`: Zod, Node.js async discipline, strict compiler usage.

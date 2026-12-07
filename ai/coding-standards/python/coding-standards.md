@@ -809,7 +809,7 @@ Ruff (formatter + linter) and mypy/pyright handle formatting (88 or 120 char lin
 
 ### Readability Over Line Count
 
-Fewer lines is not a goal; two clear lines beat one clever line. The rule, its examples and its smells (walrus in a filter, nested ternaries, stacked unpacking, a clever form to silence a lint rule): [`anti-patterns.md`](anti-patterns.md) → Compressing for Line Count.
+Fewer lines is not a goal; two clear lines beat one clever line. The rule: [`../anti-patterns.md`](../anti-patterns.md) → Compressing for Line Count. Its Python forms (stacked unpacking, walrus in a filter, a clever form to silence a lint rule, a stacked comprehension): [`anti-patterns.md`](anti-patterns.md) → Compressing for Line Count.
 
 ---
 

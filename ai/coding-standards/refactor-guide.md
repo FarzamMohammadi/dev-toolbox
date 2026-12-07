@@ -285,7 +285,7 @@ Patterns that almost always need refining:
 - **Class docstrings that enumerate fields.** They go stale the moment a field is added. Either enumerate exhaustively (and accept the maintenance) or don't enumerate at all (and trust the fields to speak).
 - **YAGNI-flavored rationale and context-only comments**: "kept as its own class so siblings can be added later", "(paired with X for symmetry)" (`philosophy.md` → Comments).
 - **Speculative future hooks**: feature flags for features that do not exist, defensive validation of your own boundary-validated input, backwards-compat shims for callers you control (`philosophy.md` → The Best Code Is No Code).
-- **Dense one-liners that "save lines."** Three obvious lines beat one clever line. Compression earns its place only when the compressed form is *also* easier to read.
+- **Dense one-liners that "save lines."** Three obvious lines beat one clever line (`anti-patterns.md` → Compressing for Line Count).
 - **Escape-hatch types** (`any` in TypeScript, `Any` in Python, an `object` cast in C#, `interface{}` in Go). They disable type checking wherever they touch (language coding standards).
 
 ---
