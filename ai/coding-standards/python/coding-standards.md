@@ -780,7 +780,7 @@ def test_can_transition_returns_correct_value_for_state(input, expected):
 
 ### Mocking
 
-Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal modules of your own code. Mocking another module's functions to test the current one couples tests to internal structure — refactors break tests that should still pass.
+Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal modules of your own code ([`../anti-patterns.md`](../anti-patterns.md) → Mocking Internals in Tests).
 
 Prefer `unittest.mock` or `pytest-mock`'s `mocker` fixture. For HTTP, prefer `respx` (httpx) or `responses` (requests) — they intercept at the network layer, not by patching internal functions.
 

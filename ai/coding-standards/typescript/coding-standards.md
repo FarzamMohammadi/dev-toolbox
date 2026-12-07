@@ -2,7 +2,7 @@
 
 These standards govern TypeScript code. Every contributor — human or agent — must adhere to them. No exceptions without justification. They are applied with judgment and after learning the codebase's own patterns ([`../README.md`](../README.md): judgment first, the two-step rule).
 
-A formatter and linter (Biome, Prettier + ESLint, dprint, etc.) automate what they can: formatting, import ordering, file naming, complexity limits, block statements. Run the project's lint command after every change. These standards cover everything tooling cannot enforce — structure, naming intent, function design, type discipline, and the philosophical foundations behind every decision.
+A formatter and linter enforce what they can (§ 10). These standards cover everything tooling cannot enforce — structure, naming intent, function design, type discipline, and the philosophical foundations behind every decision.
 
 ---
 
@@ -566,7 +566,7 @@ it("should emit an event")
 
 ### Mocking
 
-Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal interfaces between modules.
+Mock only at system boundaries — network, filesystem, time, external services. Pure functions need no mocks (test with data). Never mock internal interfaces between modules ([`../anti-patterns.md`](../anti-patterns.md) → Mocking Internals in Tests).
 
 ### What Not to Test
 

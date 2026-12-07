@@ -39,7 +39,7 @@ coding-standards/
     anti-patterns.md     ← negative rules specific to the language
 ```
 
-What holds in any language lives once, outside the language folders: in `refactor-guide.md`, `philosophy.md` or `anti-patterns.md`. A language folder holds only what is specific to that language, and points to the rest rather than restating it. Each rule is stated in one place; a file that needs it elsewhere names it in a line.
+What holds in any language lives outside the language folders, in `refactor-guide.md`, `philosophy.md` or `anti-patterns.md`, and a language folder points to it rather than restating it. A language's `anti-patterns.md` holds only that language's own traps; its `coding-standards.md` holds the positive rules in that language's terms. Where a file names a rule in one line with a pointer, the full statement is at the pointer.
 
 - `python/`: type hints (no `Any`), pydantic and dataclasses, asyncio, ruff.
 - `typescript/`: Zod, Node.js async discipline, strict compiler usage.

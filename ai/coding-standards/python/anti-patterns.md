@@ -97,10 +97,6 @@ If a kwarg must be *omitted* (not just empty) on some versions/paths, that's a r
 
 Reassigning attributes on third-party modules or classes at runtime. It works until two pieces of code patch the same thing, or until the upstream changes, or until you forget you did it. Use composition, subclassing, or dependency injection instead.
 
-## God-Object Classes
-
-A class with 20+ methods doing unrelated things. The Class noun has become a junk drawer. Split by responsibility — small classes that compose beat one class that does everything.
-
 ## Using `os.path` Where `pathlib` Works
 
 `pathlib.Path` is composable, typed, and reads like the operations it performs (`path / "subdir" / "file.txt"`). `os.path.join(os.path.dirname(...), ...)` is verbose and stringly-typed. Use `pathlib` for new code.
@@ -156,28 +152,3 @@ def truncate(value: str, limit: int) -> str: ...
 ```
 
 The same tax shows up as a class of `@classmethod`s standing in for a static holder (use a module, or a frozen `@dataclass` when there is genuinely state), a sentinel object where `T | None` belongs, or hand-written getters/setters where a plain attribute or `@property` is idiomatic. The test: would someone who only ever wrote Python recognize it as natural? See [`../philosophy.md`](../philosophy.md) → **Idiom Over Transliteration**.
-
-## Class Docstrings That Enumerate Fields
-
-```python
-# Bad — list goes stale the moment someone adds a field, and they often do silently
-class CustomerProfile(BaseModel):
-    """Customer profile: name, email, tier, signup_date."""
-    name: str
-    email: str
-    tier: str
-    signup_date: datetime
-    region: str | None = None       # ← added later, docstring not updated
-    locale: str | None = None       # ← same
-```
-
-Either enumerate exhaustively (and accept the maintenance) or don't enumerate at all. The fields themselves are self-documenting via their names and types — the docstring should explain *what the class is for*, not duplicate the field list.
-
-```python
-# Good — the docstring carries the why; the fields carry the what
-class CustomerProfile(BaseModel):
-    """A customer's stored profile and preferences."""
-    ...
-```
-
-This generalizes: any docstring that duplicates information the code already conveys (field lists, method names, simple types) is a maintenance trap. Load-bearing docstrings explain purpose, invariants, and constraints — not field inventories.

@@ -57,14 +57,6 @@ These standards are strong defaults, not absolute laws. When a specific case del
 
 Making decisions on behalf of the user without communicating them is the fastest way to lose alignment. Every non-trivial decision gets surfaced: what you chose, why, and what alternatives existed. The user is always the compass.
 
-## Documenting Invariants Instead of Encoding Them
-
-A comment that says *"every function below does X"* is a promise the next person has to verify by hand. Make X true by construction instead: [`refactor-guide.md`](refactor-guide.md) → Encode contracts in code, not comments.
-
-## Silent Staleness
-
-A plausible default standing in for missing data hides the gap forever. Make the gap visible instead: [`refactor-guide.md`](refactor-guide.md) → Visible staleness beats silent staleness.
-
 ## Defensive Programming Inside the Boundary
 
 Re-validating data five layers deep that was already validated at the boundary. If `parse_task_input` returned a `CreateTaskInput`, downstream code doesn't need to check `if input.title:` again — the model already proved it exists. Defensive checks inside the boundary are a sign the boundary doesn't trust itself. Fix the boundary instead. The same shape at the other end: a branch whose comment says it cannot happen (`if value is None: return []  # validated earlier`) means the value is optional where it should be required; make it required where it is declared, and the branch goes.
@@ -142,3 +134,44 @@ Illustrative shape: a service hand-rolls a prefix-matching dict to attribute rec
 The fix is mechanical (replace the derived value with the SDK field); the cost of not catching it is years of stale code that drifts with every upstream release.
 
 The general rule: if you're about to write code that maps from one shape to another, ask first whether the upstream already gives you the target shape.
+
+## God-Object Classes
+
+A class with 20+ methods doing unrelated things. The Class noun has become a junk drawer. Split by responsibility — small classes that compose beat one class that does everything.
+
+## Unnecessary Abstraction
+
+Wrapping a single library call in a "service" or "client" abstraction that adds no behavior. A `UserService` whose only method is `return db.users.findById(id)` is friction with no payoff. Wait for at least three call sites and a clear policy (logging, retry, transformation) before abstracting.
+
+## Util Junk Drawers
+
+Files named `utils`, `helpers`, `misc`, `common`. These attract unrelated code and become uncategorizable graveyards. Every function belongs to a concept — move it there. If you can't name the concept, the function probably shouldn't exist yet.
+
+## Mocking Internals in Tests
+
+Mocking another module's functions to test the current one. This couples tests to internal structure — refactors break tests that should still pass. Mock only at the system boundary (network, filesystem, time, external services). Internal collaboration is tested by calling the real code with real data.
+
+## Class Docstrings That Enumerate Fields
+
+```python
+# Bad — list goes stale the moment someone adds a field, and they often do silently
+class CustomerProfile(BaseModel):
+    """Customer profile: name, email, tier, signup_date."""
+    name: str
+    email: str
+    tier: str
+    signup_date: datetime
+    region: str | None = None       # ← added later, docstring not updated
+    locale: str | None = None       # ← same
+```
+
+Either enumerate exhaustively (and accept the maintenance) or don't enumerate at all. The fields themselves are self-documenting via their names and types — the docstring should explain *what the class is for*, not duplicate the field list.
+
+```python
+# Good — the docstring carries the why; the fields carry the what
+class CustomerProfile(BaseModel):
+    """A customer's stored profile and preferences."""
+    ...
+```
+
+This generalizes: any docstring that duplicates information the code already conveys (field lists, method names, simple types) is a maintenance trap. Load-bearing docstrings explain purpose, invariants, and constraints — not field inventories.

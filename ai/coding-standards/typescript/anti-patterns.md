@@ -12,10 +12,6 @@ Things that look productive but hurt the project, in TypeScript. If you catch yo
 
 Throwing exceptions for outcomes the caller is supposed to handle — "user not found", "rate limited", "validation failed". These are expected outcomes that should appear in the return type as a Result/discriminated union, not surprise the caller via stack unwinding. Throw only for invariant violations and bugs.
 
-## Mocking Internals in Tests
-
-Mocking another module's functions to test the current one. This couples tests to internal structure — refactors break tests that should still pass. Mock only at the system boundary (network, filesystem, time, external services). Internal collaboration is tested by calling the real code with real data.
-
 ## Re-Exporting Through Barrels Internally
 
 A module's own files importing from its `index.ts` create circular-import risks and obscure the actual file dependency graph. Barrels are for *consumers*. Internal files import siblings directly.
@@ -27,14 +23,6 @@ A module's own files importing from its `index.ts` create circular-import risks 
 ## Type-Only Drift
 
 Declaring a Zod schema and a TypeScript interface that are *supposed* to match but are maintained independently. They will diverge — guaranteed. Infer the type from the schema (`z.infer<typeof Schema>`) and have one source of truth.
-
-## Unnecessary Abstraction
-
-Wrapping a single library call in a "service" or "client" abstraction that adds no behavior. A `UserService` whose only method is `return db.users.findById(id)` is friction with no payoff. Wait for at least three call sites and a clear policy (logging, retry, transformation) before abstracting.
-
-## Util Junk Drawers
-
-Files named `utils.ts`, `helpers.ts`, `misc.ts`, `common.ts`. These attract unrelated code and become uncategorizable graveyards. Every function belongs to a concept — move it there. If you can't name the concept, the function probably shouldn't exist yet.
 
 ## Deep Utility-Type Chains
 
